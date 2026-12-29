@@ -1,7 +1,9 @@
+const { randomUUID } = require('crypto');
 const {
   env,
   normalizePhone,
-  downloadStorage
+  downloadStorage,
+  signedStorageUrl
 } = require('./core');
 
 function providerName() {
@@ -36,13 +38,17 @@ async function parseProviderResponse(response, label) {
     try { data = JSON.parse(text); } catch { data = { raw: text }; }
   }
   if (!response.ok) {
-    const detail =
-      data?.error?.message ||
-      data?.error?.error_user_msg ||
-      data?.message ||
-      data?.raw ||
-      `HTTP ${response.status}`;
-    const error = new Error(`${label}: ${detail}`);
+    const providerError = data?.error || {};
+    const detail = [
+      providerError.error_data?.details,
+      providerError.message,
+      providerError.error_user_msg,
+      data?.message,
+      data?.raw,
+      `HTTP ${response.status}`
+    ].filter(Boolean).join(' — ');
+    const code = providerError.code ? ` (${providerError.code})` : '';
+    const error = new Error(`${label}${code}: ${detail}`);
     error.statusCode = response.status >= 400 && response.status < 500 ? 400 : 502;
     error.providerData = data;
     throw error;
@@ -185,14 +191,73 @@ async function actionFetch(path, options = {}) {
   return parseProviderResponse(response, 'Action Connect');
 }
 
+let discoveredActionAccountId = null;
+let discoveringActionAccountId = null;
+
+function actionAccountCandidates(payload) {
+  const collections = [
+    payload,
+    payload?.data,
+    payload?.accounts,
+    payload?.items,
+    payload?.results,
+    payload?.data?.accounts,
+    payload?.data?.items
+  ];
+  const candidates = [];
+  for (const collection of collections) {
+    const rows = Array.isArray(collection) ? collection : collection ? [collection] : [];
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      const id = row.account_id || row.id;
+      if (!id) continue;
+      if (!candidates.some((candidate) => String(candidate.id) === String(id))) {
+        candidates.push({ ...row, id: String(id) });
+      }
+    }
+  }
+  return candidates;
+}
+
+async function resolveActionAccountId() {
+  const configuredAccountId = actionConfig().accountId;
+  if (configuredAccountId) return configuredAccountId;
+  if (discoveredActionAccountId) return discoveredActionAccountId;
+  if (!discoveringActionAccountId) {
+    discoveringActionAccountId = (async () => {
+      const payload = await actionFetch('/v1/accounts', { method: 'GET' });
+      const candidates = actionAccountCandidates(payload);
+      if (!candidates.length) {
+        throw new Error('A Action Connect não devolveu nenhum número conectado para esta chave de API.');
+      }
+
+      const preferred = candidates.filter((candidate) => {
+        const status = String(candidate.status || candidate.state || candidate.situation || '').toLowerCase();
+        const mode = String(candidate.mode || candidate.type || candidate.connection_type || '').toLowerCase();
+        const active = !status || ['active', 'ativo', 'connected', 'conectado', 'open'].includes(status);
+        const coexistence = !mode || mode.includes('coexist');
+        return active && coexistence;
+      });
+      const choices = preferred.length ? preferred : candidates;
+      if (choices.length !== 1) {
+        throw new Error('Há mais de um número ativo na Action Connect. Configure ACTION_CONNECT_ACCOUNT_ID na Vercel para escolher qual usar.');
+      }
+      discoveredActionAccountId = choices[0].id;
+      return discoveredActionAccountId;
+    })().finally(() => {
+      discoveringActionAccountId = null;
+    });
+  }
+  return discoveringActionAccountId;
+}
+
 // O adaptador da Action Connect é preenchido conforme a documentação pública
 // do provedor. A tela, o banco e o restante do sistema não dependem dele.
 async function sendActionConnect(input) {
-  const config = actionConfig();
-  if (!config.accountId) throw new Error('ACTION_CONNECT_ACCOUNT_ID não configurado na Vercel.');
+  const accountId = await resolveActionAccountId();
   const recipient = normalizePhone(input.to);
   const payload = {
-    account_id: config.accountId,
+    account_id: accountId,
     to: recipient ? `+${recipient}` : String(input.to || ''),
     type: input.type,
     ...(input.clientMessageId ? { reference: String(input.clientMessageId) } : {})
@@ -213,28 +278,16 @@ async function sendActionConnect(input) {
     };
   } else if (['image', 'audio', 'video', 'document'].includes(input.type)) {
     if (!input.mediaPath) throw new Error('Arquivo de mídia não informado.');
-    const downloaded = await downloadStorage(input.mediaPath);
-    const mime = String(input.mediaMime || downloaded.mime || '').split(';')[0].trim();
-    const form = new FormData();
-    form.append('account_id', config.accountId);
-    form.append(
-      'file',
-      new Blob([downloaded.buffer], { type: mime }),
-      input.mediaFilename || 'arquivo'
-    );
-    const uploaded = await actionFetch('/v1/whatsapp/media', {
-      method: 'POST',
-      headers: {
-        'Idempotency-Key': `${input.clientMessageId || Date.now()}-media`
-      },
-      body: form
-    });
-    if (!uploaded?.id) throw new Error('A Action Connect não devolveu o ID da mídia enviada.');
+    // A Action Connect aceita link HTTPS. Usamos um link temporário do
+    // Supabase porque o caminho media_id retornou Media upload error na
+    // Meta para foto e áudio, mesmo com arquivos convertidos.
+    const link = await signedStorageUrl(input.mediaPath, 3600);
+    const mime = String(input.mediaMime || '').split(';')[0].trim();
     payload[input.type] = {
-      media_id: uploaded.id,
+      link,
       ...(input.caption && input.type !== 'audio' ? { caption: String(input.caption).slice(0, 1024) } : {}),
       ...(input.type === 'document' && input.mediaFilename ? { filename: input.mediaFilename } : {}),
-      ...(input.type === 'audio' && uploaded.voice_compatible ? { voice: true } : {})
+      ...(input.type === 'audio' && mime === 'audio/ogg' ? { voice: true } : {})
     };
   } else {
     throw new Error(`Tipo de mensagem não suportado: ${input.type}`);
@@ -244,7 +297,7 @@ async function sendActionConnect(input) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': input.clientMessageId || `wa-${Date.now()}`
+      'Idempotency-Key': randomUUID()
     },
     body: JSON.stringify(payload)
   });
@@ -270,7 +323,7 @@ async function markRead(providerMessageId) {
 function configured() {
   if (providerName() === 'action_connect' || providerName() === 'actionconnect') {
     const config = actionConfig();
-    return Boolean(config.apiKey && config.accountId);
+    return Boolean(config.apiKey);
   }
   return Boolean(metaToken() && metaPhoneNumberId());
 }
