@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#075e54">
+  <title>Central WhatsApp</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <style>
+    :root {
+      --green:#075e54; --green2:#128c7e; --mint:#dcf8c6; --bg:#ece5dd;
+      --panel:#fff; --soft:#f0f2f5; --text:#111b21; --muted:#667781;
+      --line:#d9dee1; --danger:#b3261e; --shadow:0 8px 30px rgba(0,0,0,.16);
+    }
+    * { box-sizing:border-box; }
+    html,body { margin:0; height:100%; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); background:#d9dbd5; }
+    button,input,textarea,select { font:inherit; }
+    button { cursor:pointer; }
+    .hidden { display:none !important; }
+    .login-wrap { min-height:100dvh; display:grid; place-items:center; padding:20px; background:linear-gradient(180deg,var(--green) 0 32%,#d9dbd5 32% 100%); }
+    .login-card { width:min(420px,100%); background:var(--panel); border-radius:18px; box-shadow:var(--shadow); padding:28px; }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+    .brand-mark { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; background:var(--green2); color:white; font-size:25px; }
+    h1 { font-size:24px; margin:0; }
+    .subtitle { color:var(--muted); line-height:1.45; margin:8px 0 22px; }
+    label { display:block; font-size:13px; font-weight:650; margin:14px 0 6px; }
+    .field { width:100%; border:1px solid var(--line); border-radius:10px; padding:12px 13px; background:white; outline:none; }
+    .field:focus { border-color:var(--green2); box-shadow:0 0 0 3px rgba(18,140,126,.14); }
+    .primary { width:100%; border:0; border-radius:10px; padding:13px; margin-top:18px; background:var(--green2); color:white; font-weight:750; }
+    .primary:disabled { opacity:.55; cursor:not-allowed; }
+    .notice { margin-top:14px; padding:11px 12px; border-radius:10px; background:#fff4e5; color:#6b4300; font-size:14px; line-height:1.4; }
+    .error { background:#fdeceb; color:var(--danger); }
+    .app { height:100dvh; max-width:1500px; margin:auto; display:grid; grid-template-columns:380px 1fr; background:var(--panel); box-shadow:var(--shadow); }
+    .sidebar { min-width:0; display:flex; flex-direction:column; border-right:1px solid var(--line); background:white; }
+    .topbar { min-height:64px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--soft); }
+    .topbar strong { font-size:18px; }
+    .user-line { color:var(--muted); font-size:12px; margin-top:2px; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .icon-btn { width:40px; height:40px; border:0; border-radius:50%; background:transparent; display:grid; place-items:center; font-size:20px; color:#54656f; }
+    .icon-btn:hover { background:#e3e7ea; }
+    .search-row { padding:10px 12px; display:flex; gap:8px; border-bottom:1px solid var(--line); }
+    .search { flex:1; border:0; border-radius:9px; background:var(--soft); padding:11px 12px; outline:none; }
+    .new-btn { border:0; border-radius:9px; padding:0 13px; background:var(--green2); color:white; font-weight:700; }
+    .contacts { overflow:auto; flex:1; }
+    .contact { width:100%; border:0; border-bottom:1px solid #eef1f2; background:white; display:grid; grid-template-columns:48px 1fr auto; gap:11px; align-items:center; text-align:left; padding:12px 14px; }
+    .contact:hover,.contact.active { background:#f5f6f6; }
+    .avatar { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; background:#dfe5e7; color:#54656f; font-weight:800; }
+    .contact-name { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .contact-preview { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px; }
+    .contact-meta { text-align:right; font-size:11px; color:var(--muted); }
+    .badge { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; margin-top:5px; border-radius:999px; background:#25d366; color:white; font-weight:800; }
+    .empty { padding:34px 24px; text-align:center; color:var(--muted); line-height:1.5; }
+    .chat { min-width:0; display:flex; flex-direction:column; background:var(--bg); }
+    .chat-head { min-height:64px; padding:9px 14px; display:flex; align-items:center; gap:11px; background:var(--soft); border-bottom:1px solid var(--line); }
+    .back-btn { display:none; }
+    .chat-title { flex:1; min-width:0; }
+    .chat-title strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .chat-title span { display:block; color:var(--muted); font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .window-pill { font-size:12px; font-weight:700; padding:6px 9px; border-radius:999px; background:#e7f6ec; color:#137333; }
+    .window-pill.closed { background:#fff4e5; color:#8a5a00; }
+    .messages { flex:1; overflow:auto; padding:18px clamp(12px,5vw,72px); }
+    .day { width:max-content; max-width:90%; margin:8px auto 14px; padding:5px 10px; border-radius:8px; background:white; color:var(--muted); font-size:12px; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+    .bubble-row { display:flex; margin:4px 0; }
+    .bubble-row.out { justify-content:flex-end; }
+    .bubble { max-width:min(620px,82%); padding:8px 10px 6px; border-radius:9px; background:white; box-shadow:0 1px 2px rgba(0,0,0,.14); line-height:1.42; overflow-wrap:anywhere; }
+    .out .bubble { background:var(--mint); }
+    .bubble img,.bubble video { display:block; max-width:min(420px,100%); max-height:460px; border-radius:7px; margin-bottom:6px; }
+    .bubble audio { width:min(330px,70vw); display:block; margin:4px 0 6px; }
+    .meta { display:flex; justify-content:flex-end; gap:5px; color:var(--muted); font-size:11px; margin-top:3px; }
+    .failed { color:var(--danger); font-size:12px; margin-top:5px; }
+    .retry { border:0; background:transparent; color:var(--danger); font-weight:750; padding:2px 0; }
+    .composer { padding:9px 12px calc(9px + env(safe-area-inset-bottom)); background:var(--soft); display:flex; align-items:flex-end; gap:8px; }
+    .composer textarea { flex:1; max-height:130px; resize:none; border:0; border-radius:22px; padding:12px 15px; outline:none; line-height:1.35; }
+    .round { flex:0 0 auto; width:46px; height:46px; border:0; border-radius:50%; display:grid; place-items:center; background:white; color:#54656f; font-size:21px; }
+    .send { background:var(--green2); color:white; }
+    .recording { background:var(--danger) !important; color:white !important; animation:pulse 1s infinite alternate; }
+    @keyframes pulse { from { transform:scale(1); } to { transform:scale(1.07); } }
+    .record-bar { padding:9px 14px; background:#fff4e5; color:#6b4300; display:flex; justify-content:space-between; gap:10px; font-size:14px; }
+    .modal-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:18px; background:rgba(11,20,26,.55); }
+    .modal { width:min(480px,100%); max-height:92dvh; overflow:auto; background:white; border-radius:16px; padding:22px; box-shadow:var(--shadow); }
+    .modal h2 { margin:0 0 6px; font-size:21px; }
+    .modal p { color:var(--muted); line-height:1.45; }
+    .modal-actions { display:flex; gap:10px; margin-top:18px; }
+    .secondary { flex:1; border:1px solid var(--line); border-radius:10px; padding:12px; background:white; font-weight:700; }
+    .modal .primary { flex:1; margin-top:0; }
+    .toast { position:fixed; z-index:30; left:50%; bottom:24px; transform:translateX(-50%); max-width:min(92vw,560px); padding:12px 16px; border-radius:10px; background:#202c33; color:white; box-shadow:var(--shadow); text-align:center; }
+    .config-warning { margin:14px; padding:14px; border-radius:12px; background:#fff4e5; color:#6b4300; line-height:1.5; }
+    @media (max-width:760px) {
+      .app { grid-template-columns:1fr; }
+      .sidebar,.chat { grid-column:1; grid-row:1; }
+      .chat { display:none; }
+      .app.chat-open .sidebar { display:none; }
+      .app.chat-open .chat { display:flex; }
+      .back-btn { display:grid; }
+      .window-pill { display:none; }
+      .bubble { max-width:88%; }
+    }
+  </style>
+</head>
+<body>
+  <main id="loginView" class="login-wrap">
+    <section class="login-card">
+      <div class="brand"><div class="brand-mark">✆</div><h1>Central WhatsApp</h1></div>
+      <p class="subtitle">Entre com o usuário criado para você e atenda as conversas pelo navegador do celular.</p>
+      <div id="configWarning" class="notice hidden"></div>
+      <form id="loginForm">
+        <label for="email">E-mail</label>
+        <input id="email" class="field" type="email" autocomplete="email" required>
+        <label for="password">Senha</label>
+        <input id="password" class="field" type="password" autocomplete="current-password" required>
+        <button id="loginBtn" class="primary" type="submit">Entrar</button>
+      </form>
+      <div id="loginError" class="notice error hidden"></div>
+    </section>
+  </main>
+
+  <main id="appView" class="app hidden">
+    <aside class="sidebar">
+      <header class="topbar">
+        <div><strong>Conversas</strong><div id="userLine" class="user-line"></div></div>
+        <div>
+          <button id="refreshBtn" class="icon-btn" title="Atualizar" aria-label="Atualizar">↻</button>
+          <button id="logoutBtn" class="icon-btn" title="Sair" aria-label="Sair">⇥</button>
+        </div>
+      </header>
+      <div class="search-row">
+        <input id="searchInput" class="search" placeholder="Buscar nome ou número">
+        <button id="newChatBtn" class="new-btn">Nova</button>
+      </div>
+      <div id="contacts" class="contacts"></div>
+    </aside>
+
+    <section class="chat">
+      <header class="chat-head">
+        <button id="backBtn" class="icon-btn back-btn" aria-label="Voltar">←</button>
+        <div id="chatAvatar" class="avatar">?</div>
+        <div class="chat-title"><strong id="chatName">Selecione uma conversa</strong><span id="chatPhone"></span></div>
+        <span id="windowPill" class="window-pill hidden"></span>
+      </header>
+      <div id="messages" class="messages">
+        <div class="empty">Escolha uma conversa à esquerda ou toque em <strong>Nova</strong>.</div>
+      </div>
+      <div id="recordBar" class="record-bar hidden">
+        <span id="recordText">Gravando áudio…</span>
+        <button id="cancelRecordBtn" class="retry">Cancelar</button>
+      </div>
+      <form id="composer" class="composer">
+        <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden">
+        <button id="photoBtn" class="round" type="button" title="Enviar foto" aria-label="Enviar foto">▣</button>
+        <textarea id="messageInput" rows="1" placeholder="Digite uma mensagem"></textarea>
+        <button id="audioBtn" class="round" type="button" title="Gravar áudio" aria-label="Gravar áudio">🎙</button>
+        <button id="sendBtn" class="round send" type="submit" title="Enviar" aria-label="Enviar">➤</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="newChatModal" class="modal-backdrop hidden">
+    <section class="modal">
+      <h2>Nova conversa</h2>
+      <p>Para responder livremente, o cliente precisa ter enviado mensagem nas últimas 24 horas. Fora desse prazo, a Meta exige um modelo aprovado.</p>
+      <label for="newName">Nome do cliente (opcional)</label>
+      <input id="newName" class="field" autocomplete="off">
+      <label for="newPhone">Celular com DDD</label>
+      <input id="newPhone" class="field" inputmode="tel" placeholder="Ex.: 11 99999-9999">
+      <label for="newMessage">Mensagem</label>
+      <textarea id="newMessage" class="field" rows="3" placeholder="Olá! Como posso ajudar?"></textarea>
+      <label><input id="useTemplate" type="checkbox"> Enviar modelo aprovado</label>
+      <div id="templateFields" class="hidden">
+        <label for="templateName">Nome do modelo</label>
+        <input id="templateName" class="field" placeholder="Ex.: boas_vindas">
+        <label for="templateLanguage">Idioma</label>
+        <input id="templateLanguage" class="field" value="pt_BR">
+        <label for="templateParams">Variáveis, uma por linha</label>
+        <textarea id="templateParams" class="field" rows="3"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelNewChat" class="secondary" type="button">Cancelar</button>
+        <button id="sendNewChat" class="primary" type="button">Enviar</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+<script>
+  // Na Vercel, estes dados públicos vêm de SUPABASE_URL e SUPABASE_ANON_KEY.
+  // Os campos abaixo são apenas reserva para teste local.
+  // Nunca coloque aqui token da Meta, chave da Action Connect ou service_role.
+  const CONFIG = {
+    SUPABASE_URL: 'https://xllmfdarfwhitgjndgye.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_WLNOFD8YArMXQXNALCTOdA_jvj1Pmr8'
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    supabase: null,
+    user: null,
+    profile: null,
+    contacts: [],
+    messages: [],
+    selected: null,
+    channel: null,
+    pollTimer: null,
+    mediaRecorder: null,
+    audioChunks: [],
+    recordStartedAt: null,
+    recordTimer: null,
+    cancelRecording: false,
+    signedUrls: new Map()
+  };
+
+  function configured() {
+    return CONFIG.SUPABASE_URL.startsWith('https://') &&
+      CONFIG.SUPABASE_ANON_KEY.length > 20;
+  }
+
+  function toast(message) {
+    const el = $('toast');
+    el.textContent = message;
+    el.classList.remove('hidden');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.add('hidden'), 4200);
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[char]));
+  }
+
+  function initials(name, phone) {
+    const text = String(name || phone || '?').trim();
+    const parts = text.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return text.slice(0, 2).toUpperCase();
+  }
+
+  function formatPhone(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length === 13 && digits.startsWith('55')) {
+      return `+55 (${digits.slice(2,4)}) ${digits.slice(4,9)}-${digits.slice(9)}`;
+    }
+    if (digits.length === 12 && digits.startsWith('55')) {
+      return `+55 (${digits.slice(2,4)}) ${digits.slice(4,8)}-${digits.slice(8)}`;
+    }
+    return phone ? `+${digits}` : '';
+  }
+
+  function formatListTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    const today = new Date();
+    if (date.toDateString() === today.toDateString()) {
+      return date.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+    }
+    return date.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' });
+  }
+
+  function formatTime(value) {
+    return new Date(value).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  }
+
+  function windowOpen(contact) {
+    if (!contact?.last_inbound_at) return false;
+    return Date.now() - new Date(contact.last_inbound_at).getTime() < 24 * 60 * 60 * 1000;
+  }
+
+  async function init() {
+    if (!configured()) {
+      try {
+        const response = await fetch('/api/public-config', { cache:'no-store' });
+        const publicConfig = await response.json();
+        CONFIG.SUPABASE_URL = publicConfig.supabaseUrl || '';
+        CONFIG.SUPABASE_ANON_KEY = publicConfig.supabaseAnonKey || '';
+      } catch {}
+    }
+    if (!configured()) {
+      $('configWarning').textContent = 'Faltam SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis da Vercel.';
+      $('configWarning').classList.remove('hidden');
+      $('loginBtn').disabled = true;
+      return;
+    }
+    state.supabase = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+    const { data } = await state.supabase.auth.getSession();
+    if (data.session) await enterApp(data.session.user);
+    state.supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!session && state.user) location.reload();
+    });
+  }
+
+  async function enterApp(user) {
+    state.user = user;
+    const { data: profile, error } = await state.supabase
+      .from('wa_users')
+      .select('id,email,name,role,active')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!profile?.active) {
+      await state.supabase.auth.signOut();
+      throw new Error('Seu usuário existe, mas ainda não foi ativado pelo administrador.');
+    }
+    state.profile = profile;
+    $('loginView').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    $('userLine').textContent = `${profile.name || profile.email} · ${profile.role === 'admin' ? 'administrador' : 'atendente'}`;
+    await loadContacts();
+    subscribeRealtime();
+    clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(() => {
+      loadContacts(false).catch(() => {});
+      if (state.selected) loadMessages(state.selected.id, false).catch(() => {});
+    }, 8000);
+  }
+
+  $('loginForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('loginError').classList.add('hidden');
+    $('loginBtn').disabled = true;
+    $('loginBtn').textContent = 'Entrando…';
+    try {
+      const { data, error } = await state.supabase.auth.signInWithPassword({
+        email: $('email').value.trim(),
+        password: $('password').value
+      });
+      if (error) throw error;
+      await enterApp(data.user);
+    } catch (error) {
+      $('loginError').textContent = error.message || 'Não consegui entrar.';
+      $('loginError').classList.remove('hidden');
+    } finally {
+      $('loginBtn').disabled = false;
+      $('loginBtn').textContent = 'Entrar';
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', async () => {
+    await state.supabase.auth.signOut();
+    location.reload();
+  });
+  $('refreshBtn').addEventListener('click', () => loadContacts().catch((e) => toast(e.message)));
+  $('searchInput').addEventListener('input', renderContacts);
+  $('backBtn').addEventListener('click', () => $('appView').classList.remove('chat-open'));
+
+  async function loadContacts(showError = true) {
+    const { data, error } = await state.supabase
+      .from('wa_contacts')
+      .select('*')
+      .order('last_message_at', { ascending:false, nullsFirst:false })
+      .limit(300);
+    if (error) {
+      if (showError) throw error;
+      return;
+    }
+    state.contacts = data || [];
+    if (state.selected) {
+      state.selected = state.contacts.find((c) => c.id === state.selected.id) || state.selected;
+      renderChatHead();
+    }
+    renderContacts();
+  }
+
+  function renderContacts() {
+    const query = $('searchInput').value.trim().toLowerCase();
+    const list = state.contacts.filter((contact) => {
+      const haystack = `${contact.name || ''} ${contact.profile_name || ''} ${contact.phone || ''} ${contact.wa_id || ''}`.toLowerCase();
+      return !query || haystack.includes(query);
+    });
+    if (!list.length) {
+      $('contacts').innerHTML = '<div class="empty">Nenhuma conversa ainda.<br>Quando um cliente mandar mensagem, ela aparece aqui.</div>';
+      return;
+    }
+    $('contacts').innerHTML = list.map((contact) => `
+      <button class="contact ${state.selected?.id === contact.id ? 'active' : ''}" data-contact="${contact.id}">
+        <span class="avatar">${escapeHtml(initials(contact.name || contact.profile_name, contact.phone))}</span>
+        <span>
+          <span class="contact-name">${escapeHtml(contact.name || contact.profile_name || formatPhone(contact.phone) || contact.wa_id)}</span>
+          <span class="contact-preview">${escapeHtml(contact.last_message_preview || '')}</span>
+        </span>
+        <span class="contact-meta">
+          ${escapeHtml(formatListTime(contact.last_message_at))}
+          ${contact.unread_count ? `<br><span class="badge">${contact.unread_count}</span>` : ''}
+        </span>
+      </button>`).join('');
+    document.querySelectorAll('[data-contact]').forEach((button) => {
+      button.addEventListener('click', () => selectContact(button.dataset.contact));
+    });
+  }
+
+  async function selectContact(id) {
+    state.selected = state.contacts.find((c) => c.id === id);
+    if (!state.selected) return;
+    $('appView').classList.add('chat-open');
+    renderContacts();
+    renderChatHead();
+    await loadMessages(id, true);
+    await markRead(id).catch(() => {});
+    await loadContacts(false);
+  }
+
+  function renderChatHead() {
+    const contact = state.selected;
+    if (!contact) return;
+    $('chatAvatar').textContent = initials(contact.name || contact.profile_name, contact.phone);
+    $('chatName').textContent = contact.name || contact.profile_name || formatPhone(contact.phone) || contact.wa_id;
+    $('chatPhone').textContent = formatPhone(contact.phone) || contact.wa_id;
+    const open = windowOpen(contact);
+    $('windowPill').textContent = open ? 'Janela de 24h aberta' : 'Janela de 24h fechada';
+    $('windowPill').classList.toggle('closed', !open);
+    $('windowPill').classList.remove('hidden');
+  }
+
+  async function loadMessages(contactId, scroll = true) {
+    const { data, error } = await state.supabase
+      .from('wa_messages')
+      .select('*')
+      .eq('contact_id', contactId)
+      .order('message_at', { ascending:true })
+      .limit(500);
+    if (error) throw error;
+    state.messages = data || [];
+    await renderMessages(scroll);
+  }
+
+  async function mediaUrl(path) {
+    if (!path) return '';
+    if (state.signedUrls.has(path)) return state.signedUrls.get(path);
+    const { data, error } = await state.supabase.storage.from('wa-media').createSignedUrl(path, 3600);
+    if (error) return '';
+    state.signedUrls.set(path, data.signedUrl);
+    return data.signedUrl;
+  }
+
+  async function messageMediaHtml(message) {
+    if (!message.media_path) {
+      if (['image','audio','video','document'].includes(message.type)) {
+        return `<div class="failed">Arquivo ainda não disponível no sistema.</div>`;
+      }
+      return '';
+    }
+    const url = await mediaUrl(message.media_path);
+    if (!url) return '<div class="failed">Não consegui abrir o arquivo.</div>';
+    if (message.type === 'image' || message.type === 'sticker') {
+      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" alt="Foto recebida"></a>`;
+    }
+    if (message.type === 'audio') return `<audio controls preload="metadata" src="${escapeHtml(url)}"></audio>`;
+    if (message.type === 'video') return `<video controls preload="metadata" src="${escapeHtml(url)}"></video>`;
+    return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">Abrir ${escapeHtml(message.media_filename || 'documento')}</a>`;
+  }
+
+  async function renderMessages(scroll = true) {
+    const box = $('messages');
+    if (!state.messages.length) {
+      box.innerHTML = '<div class="empty">Ainda não há mensagens nesta conversa.</div>';
+      return;
+    }
+    let lastDay = '';
+    const parts = [];
+    for (const message of state.messages) {
+      const day = new Date(message.message_at).toLocaleDateString('pt-BR', {
+        weekday:'long', day:'2-digit', month:'long'
+      });
+      if (day !== lastDay) {
+        parts.push(`<div class="day">${escapeHtml(day)}</div>`);
+        lastDay = day;
+      }
+      const media = await messageMediaHtml(message);
+      const text = message.body || message.caption || '';
+      const statusIcon = message.direction === 'outbound'
+        ? (message.status === 'read' ? '✓✓' : message.status === 'delivered' ? '✓✓' : message.status === 'failed' ? '!' : '✓')
+        : '';
+      parts.push(`
+        <div class="bubble-row ${message.direction === 'outbound' ? 'out' : 'in'}">
+          <div class="bubble">
+            ${media}
+            ${text ? `<div>${escapeHtml(text).replace(/\n/g, '<br>')}</div>` : ''}
+            ${message.status === 'failed' ? `<div class="failed">Não enviado: ${escapeHtml(message.error_message || 'erro desconhecido')}<br><button class="retry" data-retry="${message.id}">Tentar novamente</button></div>` : ''}
+            <div class="meta"><span>${formatTime(message.message_at)}</span><span>${statusIcon}</span></div>
+          </div>
+        </div>`);
+    }
+    box.innerHTML = parts.join('');
+    document.querySelectorAll('[data-retry]').forEach((button) => {
+      button.addEventListener('click', () => retryMessage(button.dataset.retry));
+    });
+    if (scroll) box.scrollTop = box.scrollHeight;
+  }
+
+  function subscribeRealtime() {
+    if (state.channel) state.supabase.removeChannel(state.channel);
+    state.channel = state.supabase.channel('central-whatsapp')
+      .on('postgres_changes', { event:'*', schema:'public', table:'wa_contacts' }, () => {
+        loadContacts(false).catch(() => {});
+      })
+      .on('postgres_changes', { event:'*', schema:'public', table:'wa_messages' }, (payload) => {
+        loadContacts(false).catch(() => {});
+        const contactId = payload.new?.contact_id || payload.old?.contact_id;
+        if (state.selected && contactId === state.selected.id) {
+          loadMessages(state.selected.id, true).catch(() => {});
+          if (payload.new?.direction === 'inbound') markRead(state.selected.id).catch(() => {});
+        }
+      })
+      .subscribe();
+  }
+
+  async function api(path, body) {
+    const { data } = await state.supabase.auth.getSession();
+    const token = data.session?.access_token;
+    const response = await fetch(path, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+      body:JSON.stringify(body)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.ok === false) throw new Error(result.error || `Erro ${response.status}`);
+    return result;
+  }
+
+  async function markRead(contactId) {
+    await api('/api/mark-read', { contact_id:contactId });
+  }
+
+  function selectedPayload(extra) {
+    if (!state.selected) throw new Error('Selecione uma conversa primeiro.');
+    return {
+      wa_id: state.selected.wa_id,
+      phone: state.selected.phone,
+      name: state.selected.name,
+      client_message_id: crypto.randomUUID(),
+      ...extra
+    };
+  }
+
+  async function sendPayload(payload) {
+    const result = await api('/api/send', payload);
+    await loadContacts(false);
+    const contactId = result.contact?.id || state.selected?.id;
+    if (contactId) {
+      state.selected = state.contacts.find((c) => c.id === contactId) || result.contact || state.selected;
+      renderChatHead();
+      await loadMessages(contactId, true);
+    }
+    return result;
+  }
+
+  $('composer').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = $('messageInput').value.trim();
+    if (!body) return;
+    if (!state.selected) return toast('Selecione uma conversa primeiro.');
+    if (!windowOpen(state.selected)) {
+      return toast('A janela de 24 horas está fechada. Use um modelo aprovado em Nova conversa.');
+    }
+    $('sendBtn').disabled = true;
+    try {
+      await sendPayload(selectedPayload({ type:'text', body }));
+      $('messageInput').value = '';
+      autoGrow();
+    } catch (error) {
+      toast(error.message);
+      if (state.selected) await loadMessages(state.selected.id, true).catch(() => {});
+    } finally {
+      $('sendBtn').disabled = false;
+    }
+  });
+
+  $('messageInput').addEventListener('input', autoGrow);
+  function autoGrow() {
+    const el = $('messageInput');
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 130) + 'px';
+  }
+
+  async function uploadOutbound(file, mime, filename) {
+    const extension = filename.includes('.') ? filename.split('.').pop() : 'bin';
+    const path = `outbound/${state.user.id}/${crypto.randomUUID()}.${extension}`;
+    const { error } = await state.supabase.storage.from('wa-media').upload(path, file, {
+      contentType:mime,
+      upsert:false
+    });
+    if (error) throw error;
+    return path;
+  }
+
+  async function preparePhoto(file) {
+    if (['image/jpeg','image/png'].includes(file.type) && file.size <= 5 * 1024 * 1024) {
+      return { blob:file, mime:file.type, filename:file.name || 'foto.jpg' };
+    }
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 2048;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    let quality = 0.88;
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    while (blob && blob.size > 5 * 1024 * 1024 && quality > 0.45) {
+      quality -= 0.12;
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    }
+    if (!blob) throw new Error('Não consegui preparar esta foto.');
+    return { blob, mime:'image/jpeg', filename:'foto.jpg' };
+  }
+
+  $('photoBtn').addEventListener('click', () => {
+    if (!state.selected) return toast('Selecione uma conversa primeiro.');
+    if (!windowOpen(state.selected)) return toast('A janela de 24 horas está fechada.');
+    $('photoInput').click();
+  });
+
+  $('photoInput').addEventListener('change', async () => {
+    const file = $('photoInput').files?.[0];
+    $('photoInput').value = '';
+    if (!file) return;
+    $('photoBtn').disabled = true;
+    try {
+      const prepared = await preparePhoto(file);
+      const path = await uploadOutbound(prepared.blob, prepared.mime, prepared.filename);
+      await sendPayload(selectedPayload({
+        type:'image',
+        caption:$('messageInput').value.trim() || null,
+        media_path:path,
+        media_mime:prepared.mime,
+        media_filename:prepared.filename,
+        media_size:prepared.blob.size
+      }));
+      $('messageInput').value = '';
+      autoGrow();
+    } catch (error) {
+      toast(error.message);
+      if (state.selected) await loadMessages(state.selected.id, true).catch(() => {});
+    } finally {
+      $('photoBtn').disabled = false;
+    }
+  });
+
+  function preferredAudioMime() {
+    const candidates = [
+      'audio/ogg;codecs=opus',
+      'audio/mp4',
+      'audio/webm;codecs=opus',
+      'audio/webm'
+    ];
+    return candidates.find((mime) => window.MediaRecorder?.isTypeSupported(mime)) || '';
+  }
+
+  async function convertAudioToMp3(blob) {
+    if (!window.lamejs) throw new Error('Conversor de áudio não carregou. Verifique a internet e tente novamente.');
+    const arrayBuffer = await blob.arrayBuffer();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const context = new AudioContextClass();
+    const audioBuffer = await context.decodeAudioData(arrayBuffer.slice(0));
+    const sampleRate = audioBuffer.sampleRate;
+    const length = audioBuffer.length;
+    const mono = new Float32Array(length);
+    for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
+      const data = audioBuffer.getChannelData(channel);
+      for (let i = 0; i < length; i++) mono[i] += data[i] / audioBuffer.numberOfChannels;
+    }
+    const encoder = new lamejs.Mp3Encoder(1, sampleRate, 64);
+    const chunks = [];
+    const blockSize = 1152;
+    for (let offset = 0; offset < mono.length; offset += blockSize) {
+      const slice = mono.subarray(offset, offset + blockSize);
+      const pcm = new Int16Array(slice.length);
+      for (let i = 0; i < slice.length; i++) {
+        const sample = Math.max(-1, Math.min(1, slice[i]));
+        pcm[i] = sample < 0 ? sample * 32768 : sample * 32767;
+      }
+      const encoded = encoder.encodeBuffer(pcm);
+      if (encoded.length) chunks.push(new Uint8Array(encoded));
+    }
+    const flushed = encoder.flush();
+    if (flushed.length) chunks.push(new Uint8Array(flushed));
+    await context.close().catch(() => {});
+    return new Blob(chunks, { type:'audio/mpeg' });
+  }
+
+  async function prepareAudio(blob, recordedMime) {
+    const mime = String(recordedMime || blob.type || '').split(';')[0];
+    if (mime === 'audio/ogg') return { blob, mime:'audio/ogg', filename:'audio.ogg' };
+    if (mime === 'audio/mp4') return { blob, mime:'audio/mp4', filename:'audio.m4a' };
+    const mp3 = await convertAudioToMp3(blob);
+    return { blob:mp3, mime:'audio/mpeg', filename:'audio.mp3' };
+  }
+
+  $('audioBtn').addEventListener('click', async () => {
+    if (state.mediaRecorder?.state === 'recording') {
+      state.mediaRecorder.stop();
+      return;
+    }
+    if (!state.selected) return toast('Selecione uma conversa primeiro.');
+    if (!windowOpen(state.selected)) return toast('A janela de 24 horas está fechada.');
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      return toast('Este navegador não permite gravar áudio aqui.');
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+      const mimeType = preferredAudioMime();
+      state.audioChunks = [];
+      state.cancelRecording = false;
+      state.mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      state.mediaRecorder.addEventListener('dataavailable', (event) => {
+        if (event.data?.size) state.audioChunks.push(event.data);
+      });
+      state.mediaRecorder.addEventListener('stop', async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        clearInterval(state.recordTimer);
+        $('recordBar').classList.add('hidden');
+        $('audioBtn').classList.remove('recording');
+        $('audioBtn').textContent = '🎙';
+        if (state.cancelRecording) return;
+        const recordedMime = state.mediaRecorder.mimeType || mimeType;
+        const rawBlob = new Blob(state.audioChunks, { type:recordedMime });
+        if (rawBlob.size < 800) return toast('Áudio muito curto.');
+        $('audioBtn').disabled = true;
+        try {
+          const prepared = await prepareAudio(rawBlob, recordedMime);
+          if (prepared.blob.size > 16 * 1024 * 1024) throw new Error('Áudio maior que 16 MB.');
+          const path = await uploadOutbound(prepared.blob, prepared.mime, prepared.filename);
+          await sendPayload(selectedPayload({
+            type:'audio',
+            media_path:path,
+            media_mime:prepared.mime,
+            media_filename:prepared.filename,
+            media_size:prepared.blob.size
+          }));
+        } catch (error) {
+          toast(error.message);
+          if (state.selected) await loadMessages(state.selected.id, true).catch(() => {});
+        } finally {
+          $('audioBtn').disabled = false;
+        }
+      });
+      state.recordStartedAt = Date.now();
+      state.mediaRecorder.start(250);
+      $('recordBar').classList.remove('hidden');
+      $('audioBtn').classList.add('recording');
+      $('audioBtn').textContent = '■';
+      const tick = () => {
+        const seconds = Math.floor((Date.now() - state.recordStartedAt) / 1000);
+        $('recordText').textContent = `Gravando áudio… ${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} — toque no quadrado para enviar`;
+      };
+      tick();
+      state.recordTimer = setInterval(tick, 500);
+    } catch (error) {
+      toast('Não consegui acessar o microfone. Autorize o microfone no navegador.');
+    }
+  });
+
+  $('cancelRecordBtn').addEventListener('click', () => {
+    state.cancelRecording = true;
+    if (state.mediaRecorder?.state === 'recording') state.mediaRecorder.stop();
+  });
+
+  async function retryMessage(messageId) {
+    const message = state.messages.find((item) => item.id === messageId);
+    if (!message || !state.selected) return;
+    try {
+      await sendPayload({
+        wa_id:state.selected.wa_id,
+        phone:state.selected.phone,
+        name:state.selected.name,
+        client_message_id:message.client_message_id || crypto.randomUUID(),
+        type:message.type,
+        body:message.body,
+        caption:message.caption,
+        media_path:message.media_path,
+        media_mime:message.media_mime,
+        media_filename:message.media_filename,
+        media_size:message.media_size
+      });
+    } catch (error) {
+      toast(error.message);
+      await loadMessages(state.selected.id, true).catch(() => {});
+    }
+  }
+
+  $('newChatBtn').addEventListener('click', () => $('newChatModal').classList.remove('hidden'));
+  $('cancelNewChat').addEventListener('click', () => $('newChatModal').classList.add('hidden'));
+  $('useTemplate').addEventListener('change', () => {
+    $('templateFields').classList.toggle('hidden', !$('useTemplate').checked);
+  });
+
+  $('sendNewChat').addEventListener('click', async () => {
+    const phone = $('newPhone').value.replace(/\D/g, '');
+    if (phone.length < 10) return toast('Informe o celular com DDD.');
+    $('sendNewChat').disabled = true;
+    try {
+      const useTemplate = $('useTemplate').checked;
+      const payload = {
+        phone,
+        wa_id:phone,
+        name:$('newName').value.trim() || null,
+        client_message_id:crypto.randomUUID(),
+        type:useTemplate ? 'template' : 'text',
+        body:useTemplate ? null : $('newMessage').value.trim(),
+        template:useTemplate ? {
+          name:$('templateName').value.trim(),
+          language:$('templateLanguage').value.trim() || 'pt_BR',
+          parameters:$('templateParams').value.split('\n').map((v) => v.trim()).filter(Boolean)
+        } : null
+      };
+      if (!useTemplate && !payload.body) throw new Error('Digite a mensagem.');
+      const result = await api('/api/send', payload);
+      $('newChatModal').classList.add('hidden');
+      await loadContacts(false);
+      if (result.contact?.id) await selectContact(result.contact.id);
+      toast('Mensagem enviada.');
+    } catch (error) {
+      toast(error.message);
+      await loadContacts(false).catch(() => {});
+    } finally {
+      $('sendNewChat').disabled = false;
+    }
+  });
+
+  init().catch((error) => {
+    $('loginError').textContent = error.message || 'Erro ao iniciar o sistema.';
+    $('loginError').classList.remove('hidden');
+  });
+</script>
+</body>
+</html>
