@@ -40,6 +40,9 @@
     .search-row { padding:10px 12px; display:flex; gap:8px; border-bottom:1px solid var(--line); }
     .search { flex:1; border:0; border-radius:9px; background:var(--soft); padding:11px 12px; outline:none; }
     .new-btn { border:0; border-radius:9px; padding:0 13px; background:var(--green2); color:white; font-weight:700; }
+    .tabs { display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid var(--line); background:white; }
+    .tab { flex:1; border:0; border-radius:999px; padding:8px 10px; background:var(--soft); color:var(--muted); font-weight:750; }
+    .tab.active { background:#d9fdd3; color:#075e54; }
     .contacts { overflow:auto; flex:1; }
     .contact { width:100%; border:0; border-bottom:1px solid #eef1f2; background:white; display:grid; grid-template-columns:48px 1fr auto; gap:11px; align-items:center; text-align:left; padding:12px 14px; }
     .contact:hover,.contact.active { background:#f5f6f6; }
@@ -57,6 +60,11 @@
     .chat-title span { display:block; color:var(--muted); font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .window-pill { font-size:12px; font-weight:700; padding:6px 9px; border-radius:999px; background:#e7f6ec; color:#137333; }
     .window-pill.closed { background:#fff4e5; color:#8a5a00; }
+    .chat-menu-wrap { position:relative; }
+    .chat-menu { position:absolute; z-index:15; top:46px; right:0; width:220px; padding:6px; border-radius:12px; background:white; box-shadow:var(--shadow); }
+    .chat-menu button { width:100%; border:0; border-radius:8px; padding:11px 12px; background:white; text-align:left; font-weight:650; }
+    .chat-menu button:hover { background:var(--soft); }
+    .chat-menu .danger { color:var(--danger); }
     .messages { flex:1; overflow:auto; padding:18px clamp(12px,5vw,72px); }
     .day { width:max-content; max-width:90%; margin:8px auto 14px; padding:5px 10px; border-radius:8px; background:white; color:var(--muted); font-size:12px; box-shadow:0 1px 2px rgba(0,0,0,.12); }
     .bubble-row { display:flex; margin:4px 0; }
@@ -126,6 +134,10 @@
         <input id="searchInput" class="search" placeholder="Buscar nome ou número">
         <button id="newChatBtn" class="new-btn">Nova</button>
       </div>
+      <div class="tabs">
+        <button id="activeTab" class="tab active" type="button">Conversas</button>
+        <button id="archivedTab" class="tab" type="button">Arquivadas</button>
+      </div>
       <div id="contacts" class="contacts"></div>
     </aside>
 
@@ -135,6 +147,13 @@
         <div id="chatAvatar" class="avatar">?</div>
         <div class="chat-title"><strong id="chatName">Selecione uma conversa</strong><span id="chatPhone"></span></div>
         <span id="windowPill" class="window-pill hidden"></span>
+        <div class="chat-menu-wrap">
+          <button id="chatMenuBtn" class="icon-btn hidden" type="button" title="Opções da conversa" aria-label="Opções da conversa">⋮</button>
+          <div id="chatMenu" class="chat-menu hidden">
+            <button id="archiveBtn" type="button">Arquivar conversa</button>
+            <button id="deleteBtn" class="danger hidden" type="button">Excluir conversa</button>
+          </div>
+        </div>
       </header>
       <div id="messages" class="messages">
         <div class="empty">Escolha uma conversa à esquerda ou toque em <strong>Nova</strong>.</div>
@@ -205,6 +224,7 @@
     recordStartedAt: null,
     recordTimer: null,
     cancelRecording: false,
+    showArchived: false,
     signedUrls: new Map()
   };
 
@@ -339,6 +359,15 @@
   });
   $('refreshBtn').addEventListener('click', () => loadContacts().catch((e) => toast(e.message)));
   $('searchInput').addEventListener('input', renderContacts);
+  $('activeTab').addEventListener('click', () => setArchivedView(false));
+  $('archivedTab').addEventListener('click', () => setArchivedView(true));
+  $('chatMenuBtn').addEventListener('click', (event) => {
+    event.stopPropagation();
+    $('chatMenu').classList.toggle('hidden');
+  });
+  document.addEventListener('click', () => $('chatMenu').classList.add('hidden'));
+  $('archiveBtn').addEventListener('click', () => toggleArchiveSelected().catch((e) => toast(e.message)));
+  $('deleteBtn').addEventListener('click', () => deleteSelected().catch((e) => toast(e.message)));
   $('backBtn').addEventListener('click', () => $('appView').classList.remove('chat-open'));
 
   async function loadContacts(showError = true) {
@@ -353,20 +382,33 @@
     }
     state.contacts = data || [];
     if (state.selected) {
-      state.selected = state.contacts.find((c) => c.id === state.selected.id) || state.selected;
-      renderChatHead();
+      state.selected = state.contacts.find((c) => c.id === state.selected.id) || null;
+      if (state.selected) renderChatHead();
+      else clearChat();
     }
     renderContacts();
   }
 
+  function setArchivedView(showArchived) {
+    state.showArchived = showArchived;
+    renderContacts();
+  }
+
   function renderContacts() {
+    const archivedCount = state.contacts.filter((contact) => contact.archived_at).length;
+    $('activeTab').classList.toggle('active', !state.showArchived);
+    $('archivedTab').classList.toggle('active', state.showArchived);
+    $('archivedTab').textContent = archivedCount ? `Arquivadas (${archivedCount})` : 'Arquivadas';
     const query = $('searchInput').value.trim().toLowerCase();
     const list = state.contacts.filter((contact) => {
+      if (Boolean(contact.archived_at) !== state.showArchived) return false;
       const haystack = `${contact.name || ''} ${contact.profile_name || ''} ${contact.phone || ''} ${contact.wa_id || ''}`.toLowerCase();
       return !query || haystack.includes(query);
     });
     if (!list.length) {
-      $('contacts').innerHTML = '<div class="empty">Nenhuma conversa ainda.<br>Quando um cliente mandar mensagem, ela aparece aqui.</div>';
+      $('contacts').innerHTML = state.showArchived
+        ? '<div class="empty">Nenhuma conversa arquivada.</div>'
+        : '<div class="empty">Nenhuma conversa ainda.<br>Quando um cliente mandar mensagem, ela aparece aqui.</div>';
       return;
     }
     $('contacts').innerHTML = list.map((contact) => `
@@ -407,6 +449,53 @@
     $('windowPill').textContent = open ? 'Janela de 24h aberta' : 'Janela de 24h fechada';
     $('windowPill').classList.toggle('closed', !open);
     $('windowPill').classList.remove('hidden');
+    $('chatMenuBtn').classList.remove('hidden');
+    $('archiveBtn').textContent = contact.archived_at ? 'Desarquivar conversa' : 'Arquivar conversa';
+    $('deleteBtn').classList.toggle('hidden', state.profile?.role !== 'admin');
+  }
+
+  function clearChat() {
+    state.messages = [];
+    $('chatAvatar').textContent = '?';
+    $('chatName').textContent = 'Selecione uma conversa';
+    $('chatPhone').textContent = '';
+    $('windowPill').classList.add('hidden');
+    $('chatMenuBtn').classList.add('hidden');
+    $('chatMenu').classList.add('hidden');
+    $('messages').innerHTML = '<div class="empty">Escolha uma conversa à esquerda ou toque em <strong>Nova</strong>.</div>';
+    $('appView').classList.remove('chat-open');
+  }
+
+  async function toggleArchiveSelected() {
+    const contact = state.selected;
+    if (!contact) return;
+    $('chatMenu').classList.add('hidden');
+    const archivedAt = contact.archived_at ? null : new Date().toISOString();
+    const { error } = await state.supabase
+      .from('wa_contacts')
+      .update({ archived_at: archivedAt })
+      .eq('id', contact.id);
+    if (error) throw error;
+    toast(archivedAt ? 'Conversa arquivada.' : 'Conversa desarquivada.');
+    state.selected = null;
+    clearChat();
+    await loadContacts(false);
+  }
+
+  async function deleteSelected() {
+    const contact = state.selected;
+    if (!contact) return;
+    $('chatMenu').classList.add('hidden');
+    const name = contact.name || contact.profile_name || formatPhone(contact.phone) || contact.wa_id;
+    const confirmed = confirm(
+      `Excluir a conversa com ${name}?\n\nIsso apaga as mensagens e mídias somente da Central WhatsApp. Não apaga nada no celular do cliente nem no seu WhatsApp Business. Essa ação não tem volta.`
+    );
+    if (!confirmed) return;
+    await api('/api/delete-conversation', { contact_id: contact.id });
+    toast('Conversa excluída da Central.');
+    state.selected = null;
+    clearChat();
+    await loadContacts(false);
   }
 
   async function loadMessages(contactId, scroll = true) {
