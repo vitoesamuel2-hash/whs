@@ -1,0 +1,1 @@
+{"description":"Central separada de conversas pela API oficial do WhatsApp","engines":{"node":">=18"},"name":"central-whatsapp-oficial","private":true,"scripts":{"test":"node tests/run-tests.js"},"version":"1.0.0"}
